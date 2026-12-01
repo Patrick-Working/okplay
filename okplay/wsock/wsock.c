@@ -178,6 +178,13 @@ static volatile LONG ui_ingame, host_pw_ingame, host_deferred;
 static uint64_t ig_pw_host;   /* a join password given in the game's own popup, for this host's room (okw_join_pick) */
 static uint32_t ig_pw_room;
 void okw_set_ui_ingame(int on) { InterlockedExchange(&ui_ingame, on); }
+/* [universal] a game that loads okplay.dll and asks in its own menus (okplay_game.h): the connection it picked
+ * (0 = none yet: okplay asks as usual), and the room a join password is wanted for (OKPLAY_UI_PASSWORD_NEEDED /
+ * OKPLAY_UI_WRONG_PASSWORD carry its address and name) */
+static volatile LONG api_mode;
+static volatile LONG ui_needpw;
+static uint32_t ui_pw_addr;
+static char ui_pw_name[64];
 static char host_hash[64];
 static uint64_t authed[OKP_MAX_PEERS];  /* host: joiners that showed the right hash */
 static int nauthed;
@@ -315,7 +322,7 @@ static int carma_pre_auth(const uint8_t *b, int len)
     return magic == 0x763a5058u && n == 1 && (b[0x1d] == 0 || b[0x1d] == 1 || b[0x1d] == 4);
 }
 static const okw_game okw_profiles[] = {
-    { "roadrash", "roadrash.exe,roadrash95.exe", "Road Rash", OKW_UDP, HOST_BCAST, rrf_init, NULL, NULL, NULL, NULL, NULL, NULL, 0, 0, NULL, NULL },   /* Road Rash: CD, Steam/GOG */
+    { "roadrash", "roadrash.exe,roadrash95.exe,rr95.exe", "Road Rash", OKW_UDP, HOST_BCAST, rrf_init, NULL, NULL, NULL, NULL, NULL, NULL, 0, 0, NULL, NULL },   /* Road Rash: CD, Steam/GOG */
     /* Need for Speed III (the 1998 CD's NFS3.EXE, Modern Patch, portable): TCP only (its IPX sockets pass through) */
     { "nfs3", "nfs3.exe", "Need for Speed III", OKW_TCP, HOST_LISTEN, nfs3_init, nfs3_hosting, nfs3_join_prefill,
       nfs3_max_players, nfs3_player_name, NULL, NULL, 0, 0, NULL, NULL },
@@ -544,6 +551,9 @@ static void control(uint64_t from, const uint8_t *b, int n)   /* okw_lock held *
                 auth_state = 3;
                 HANDLE t = CreateThread(NULL, 0, join_box_thread, (LPVOID)1, 0, NULL);
                 if (t) CloseHandle(t);
+            } else if (ui_ingame && !(game->kinds & OKW_TCP) && !auth_in_list) {   /* asked again in the game's UI */
+                auth_state = 3;
+                InterlockedExchange(&ui_wrongpw, 1);
             } else if (!getenv("OKP_TEST_JOIN_PASSWORD") && !auth_in_list) {
                 if (game->kinds & OKW_TCP) {   /* a full-screen game: only run_box keeps a box in sight (ddshow.c) */
                     InterlockedExchange(&ui_wrongpw, 1);
@@ -555,7 +565,7 @@ static void control(uint64_t from, const uint8_t *b, int n)   /* okw_lock held *
             }
         }
         /* (a "try again" keeps what the game sent: dethrace sends its join once - its repeats are empty buffers) */
-        if (!(b[0] == 'N' && auth_state == 3 && game->pre_auth)) nheld = 0;
+        if (!(b[0] == 'N' && auth_state == 3 && (game->pre_auth || ui_ingame))) nheld = 0;
     }
 }
 
@@ -2576,6 +2586,10 @@ static int choose_mode(void)
         GetPrivateProfileStringA("okplay", "wsock_mode", "ask", v, sizeof(v), ini);
         GetEnvironmentVariableA("OKP_WSOCK_MODE", v, sizeof(v));
         int m = !_stricmp(v, "online") ? 2 : !_stricmp(v, "lan") ? 3 : (!_stricmp(v, "original") || !_stricmp(v, "windows")) ? 1 : 0;
+        if (!m && api_mode) {   /* [universal] picked in the game's own menu (okplay_set_mode) */
+            m = (int)api_mode;
+            snprintf(v, sizeof(v), "game menu");
+        }
         if (!m && game->fix_init == nfs3_init && (m = nfs3_menu_mode()) != 0) {   /* [game: NFS3] picked in its own menu (nfs3_menu.c) */
             snprintf(v, sizeof(v), "game menu");
         }
@@ -2668,9 +2682,15 @@ int okw_ui_take(char *a, int an, char *b, int bn)
 {
     int k;
     EnterCriticalSection(&ui_lock);
-    k = ui_update.on ? 4 : ui_unreach.on ? 5 : ui_nonet.on ? 6 : ui_crash.on ? 7 : ui_conn.on ? 8 : ui_wrongpw ? 3 : ui_full ? 12 : ui_noanswer ? 11 : 0;
+    k = ui_update.on ? 4 : ui_unreach.on ? 5 : ui_nonet.on ? 6 : ui_crash.on ? 7 : ui_conn.on ? 8 : ui_wrongpw ? 3 : ui_needpw ? 13 :
+        ui_full ? 12 : ui_noanswer ? 11 : 0;
     if (a && an) a[0] = 0;
     if (b && bn) b[0] = 0;
+    if ((k == 3 || k == 13) && ui_pw_addr) {
+        char t[20];
+        if (a) lstrcpynA(a, ip_s(ui_pw_addr, t), an);
+        if (b) lstrcpynA(b, ui_pw_name, bn);
+    }
     if (k == 4) { if (a) lstrcpynA(a, ui_update.latest, an); }
     if (k == 5) { if (a) lstrcpynA(a, ui_unreach.server, an); if (b) lstrcpynA(b, ui_unreach.why, bn); }
     LeaveCriticalSection(&ui_lock);
@@ -2684,6 +2704,7 @@ void okw_ui_answer(int kind, int r)
     else if (kind == 5) ui_unreach.on = 0;
     else if (kind == 6) ui_nonet.on = 0;
     else if (kind == 3) InterlockedExchange(&ui_wrongpw, 0);
+    else if (kind == 13) InterlockedExchange(&ui_needpw, 0);
     else if (kind == 12) InterlockedExchange(&ui_full, 0);
     else if (kind == 11) InterlockedExchange(&ui_noanswer, 0);
     else if (kind == 7 && ui_crash.on) { ui_crash.on = 0; ui_crash.answer = r; if (ui_crash.done) SetEvent(ui_crash.done); }
@@ -2772,6 +2793,20 @@ static void boxes_before_send(uint32_t ip, const char *b, int len)
         LeaveCriticalSection(&ctx->lock);
     }
     int need = host && (flags & 0x400) && !(auth_host == host && (auth_state == 1 || auth_state == 2 || auth_state == 3));
+    if (need && ui_ingame) {   /* [universal] the game's own UI asks (OKPLAY_UI_PASSWORD_NEEDED); what it sends waits */
+        auth_host = host;
+        auth_room = room;
+        auth_state = 3;
+        auth_since = okp_now();
+        nheld = 0;
+        EnterCriticalSection(&ui_lock);
+        ui_pw_addr = ip;
+        ui_pw_name[0] = 0;
+        LeaveCriticalSection(&ui_lock);
+        InterlockedExchange(&ui_needpw, 1);
+        okp_log(1, "wsock: the game joins a locked room - its own UI is asked for the password");
+        need = 0;
+    }
     LeaveCriticalSection(&okw_lock);
     if (need) ask_join_password(host, room);
 }
@@ -2806,6 +2841,13 @@ static uint64_t build_agreed;   /* "Join anyway" for this host: not asked again 
 
 /* does joining `host` need the "different version" question? 0 = no (same build, builds that race each other,
  * build_check=off, or already agreed); 1 = yes: mine/mine_exe are ours (and the log says why) */
+static int rr95_exe(const char *exe)   /* [game: Road Rash] the rr95 source port's exe, by name */
+{
+    const char *b = exe ? strrchr(exe, '\\') : NULL;
+    b = b ? b + 1 : exe;
+    return b && game == &okw_profiles[0] && !_stricmp(b, "rr95.exe");
+}
+
 static int build_needs_ask(uint64_t host, const char *theirs, const char *theirs_exe, char *mine, char *mine_exe)
 {
     char ini[MAX_PATH], mode[16] = "";
@@ -2827,6 +2869,14 @@ static int build_needs_ask(uint64_t host, const char *theirs, const char *theirs
     }
     int ia = known_build(theirs), ib = known_build(mine);
     const char *a = ia >= 0 ? known_builds[ia].what : NULL, *b = ib >= 0 ? known_builds[ib].what : NULL;
+    /* [game: Road Rash] rr95 (the source port: a new exe each release) speaks the 1996 game's protocol */
+    char ga = ia >= 0 ? known_builds[ia].group : rr95_exe(theirs_exe) ? 'R' : 0;
+    char gb = ib >= 0 ? known_builds[ib].group : rr95_exe(mine_exe) ? 'R' : 0;
+    if ((!a || !b) && ga && ga == gb) {
+        okp_log(1, "build: the host runs %s, we run %s - builds that race each other (rr95: the Road Rash protocol)",
+                a ? a : theirs_exe, b ? b : mine_exe);
+        return 0;
+    }
     if (a && b && known_builds[ia].group == known_builds[ib].group) {
         okp_log(1, "build: the host runs %s (%s), we run %s (%s) - builds that race each other", a, theirs, b, mine);
         return 0;
@@ -3529,6 +3579,112 @@ int okw_rooms(okw_room_brief *out, int max)   /* -1 = okplay is not running; els
     LeaveCriticalSection(&okw_lock);
     return n;
 }
+
+/* ---------------------------------------------------------------- the game API (okplay_game.h, okplay.dll) */
+
+#include "okplay_game.h"
+
+int okplay_api_version(void) { return OKPLAY_GAME_API_VERSION; }
+
+void okplay_set_ui_ingame(int on) { okw_set_ui_ingame(on); }
+
+void okplay_set_mode(int mode)
+{
+    if (mode < OKPLAY_MODE_ORIGINAL || mode > OKPLAY_MODE_LAN) return;
+    okw_mode_picked(mode);   /* (another network than before: the old session ends) */
+    InterlockedExchange(&api_mode, mode);
+    okp_log(1, "wsock: the game's menu picked %s", mode == 2 ? "Online Play" : mode == 3 ? "LAN Play" : "the game's own TCP/IP");
+}
+
+uint32_t okplay_my_address(void)
+{
+    EnterCriticalSection(&okw_lock);
+    if (!okw_self) okw_self = okp_rand64();
+    uint32_t a = standin_of(okw_self);
+    LeaveCriticalSection(&okw_lock);
+    return a;
+}
+
+int okplay_host_password_pending(void) { return okw_host_pw_pending(); }
+void okplay_host_password(const char *typed) { okw_host_pw_answer(typed); }
+
+static int room_at(uint32_t address, okw_roominfo *ri)   /* okw_lock held: one of okplay's rooms at that address */
+{
+    int found = 0;
+    if (!ctx) return 0;
+    EnterCriticalSection(&ctx->lock);
+    for (int i = 0; i < ctx->nrooms && !found; i++)
+        if (standin_of(ctx->rooms[i].host) == address && room_live(i)) { room_read(&ctx->rooms[i], ri); found = 1; }
+    LeaveCriticalSection(&ctx->lock);
+    return found;
+}
+
+int okplay_room_info(uint32_t address, okplay_room *out)
+{
+    okw_roominfo ri;
+    EnterCriticalSection(&okw_lock);
+    int found = room_at(address, &ri);
+    LeaveCriticalSection(&okw_lock);
+    if (!found || !out) return found;
+    memset(out, 0, sizeof(*out));
+    out->address = address;
+    out->locked = ri.locked;
+    out->players = ri.curp;
+    out->max_players = ri.maxp;
+    lstrcpynA(out->name, ri.name, sizeof(out->name));
+    lstrcpynA(out->their_exe, ri.exe, sizeof(out->their_exe));
+    char mine[17], mine_exe[64];
+    out->other_build = build_needs_ask(ri.host, ri.build, ri.exe, mine, mine_exe);
+    lstrcpynA(out->our_exe, mine_exe, sizeof(out->our_exe));
+    return 1;
+}
+
+void okplay_join_password(uint32_t address, const char *typed)
+{
+    okw_roominfo ri;
+    EnterCriticalSection(&okw_lock);
+    if (!room_at(address, &ri)) {
+        LeaveCriticalSection(&okw_lock);
+        okp_log(1, "wsock: a join password for a room okplay doesn't list - ignored");
+        return;
+    }
+    if (!typed) {   /* the player gave up joining that room */
+        if (auth_host == ri.host) { auth_state = -1; nheld = 0; }
+        leave_room(ri.host);
+        LeaveCriticalSection(&okw_lock);
+        InterlockedExchange(&ui_needpw, 0);
+        okp_log(1, "wsock: the player gave up joining the locked room");
+        return;
+    }
+    WCHAR w[64], h[64];
+    MultiByteToWideChar(1252, 0, typed, -1, w, 64);
+    GUID g = room_guid(ri.room);
+    okbox_hash_password(w, &g, h, 64);
+    wide_to_ascii(h, join_hash, sizeof(join_hash));
+    SecureZeroMemory(w, sizeof(w)); SecureZeroMemory(h, sizeof(h));
+    if (auth_host != ri.host) nheld = 0;   /* (what waits stays when it is the same room: asked again) */
+    auth_host = ri.host;
+    auth_room = ri.room;
+    auth_state = 1;
+    auth_tick = 0;   /* sent at the next call from the game (okw_tick) */
+    if (!auth_since) auth_since = okp_now();
+    LeaveCriticalSection(&okw_lock);
+    InterlockedExchange(&ui_needpw, 0);
+    InterlockedExchange(&ui_wrongpw, 0);
+    okp_log(1, "password: joining a password game (given in the game's own UI; only its salted hash is sent)");
+}
+
+void okplay_join_anyway(uint32_t address)
+{
+    okw_roominfo ri;
+    EnterCriticalSection(&okw_lock);
+    int found = room_at(address, &ri);
+    LeaveCriticalSection(&okw_lock);
+    if (found) okw_build_agree(ri.host);
+}
+
+int okplay_ui_take(char *a, int an, char *b, int bn) { return okw_ui_take(a, an, b, bn); }
+void okplay_ui_answer(int kind, int answer) { okw_ui_answer(kind, answer); }
 
 void okw_join_pick(uint64_t host, uint32_t room, const char *typed)   /* typed: the room's password (NULL: none) */
 {
@@ -5201,4 +5357,18 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD why, LPVOID res)
         dds_detach();   /* unloaded while the game goes on: its windows must not keep calling into this DLL */
     }
     return TRUE;
+}
+
+/* (the game API's Winsock table: here, below okplay's Winsock functions - okplay_game.h) */
+int okplay_winsock(okplay_winsock_table *t)
+{
+    if (!t || t->size < (int)sizeof(*t)) return 0;
+    t->socket = x_socket; t->bind = x_bind; t->closesocket = x_closesocket; t->connect = x_connect;
+    t->sendto = x_sendto; t->recvfrom = x_recvfrom; t->send = x_send; t->recv = x_recv; t->select = x_select;
+    t->ioctlsocket = x_ioctlsocket; t->setsockopt = x_setsockopt; t->getsockopt = x_getsockopt;
+    t->getsockname = x_getsockname; t->getpeername = x_getpeername; t->listen = x_listen; t->accept = x_accept;
+    t->shutdown = x_shutdown; t->gethostname = x_gethostname; t->gethostbyname = x_gethostbyname;
+    t->WSAStartup = x_WSAStartup; t->WSACleanup = x_WSACleanup; t->WSAGetLastError = x_WSAGetLastError;
+    t->WSASetLastError = x_WSASetLastError; t->__WSAFDIsSet = x___WSAFDIsSet;
+    return 1;
 }

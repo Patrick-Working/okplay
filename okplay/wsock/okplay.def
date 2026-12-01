@@ -1,0 +1,15 @@
+; okplay.dll: okplay wsock for a game that loads okplay itself (okplay/include/okplay_game.h, game API v1)
+LIBRARY okplay.dll
+EXPORTS
+    okplay_api_version
+    okplay_winsock
+    okplay_set_ui_ingame
+    okplay_set_mode
+    okplay_my_address
+    okplay_host_password_pending
+    okplay_host_password
+    okplay_room_info
+    okplay_join_password
+    okplay_join_anyway
+    okplay_ui_take
+    okplay_ui_answer
