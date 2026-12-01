@@ -3610,13 +3610,17 @@ void okplay_host_password(const char *typed) { okw_host_pw_answer(typed); }
 
 static int room_at(uint32_t address, okw_roominfo *ri)   /* okw_lock held: one of okplay's rooms at that address */
 {
-    int found = 0;
+    /* (live or not: a LAN room goes stale while the game's own panel asks for its password - the game polls nothing
+     * then - and the newest record of that host is the one the player picked) */
+    int best = -1;
     if (!ctx) return 0;
     EnterCriticalSection(&ctx->lock);
-    for (int i = 0; i < ctx->nrooms && !found; i++)
-        if (standin_of(ctx->rooms[i].host) == address && room_live(i)) { room_read(&ctx->rooms[i], ri); found = 1; }
+    for (int i = 0; i < ctx->nrooms; i++)
+        if (standin_of(ctx->rooms[i].host) == address && (best < 0 || (int)(ctx->rooms[i].seen - ctx->rooms[best].seen) > 0))
+            best = i;
+    if (best >= 0) room_read(&ctx->rooms[best], ri);
     LeaveCriticalSection(&ctx->lock);
-    return found;
+    return best >= 0;
 }
 
 int okplay_room_info(uint32_t address, okplay_room *out)
@@ -3644,9 +3648,15 @@ void okplay_join_password(uint32_t address, const char *typed)
     okw_roominfo ri;
     EnterCriticalSection(&okw_lock);
     if (!room_at(address, &ri)) {
-        LeaveCriticalSection(&okw_lock);
-        okp_log(1, "wsock: a join password for a room okplay doesn't list - ignored");
-        return;
+        if (auth_host && auth_state == 3) {   /* (asked again for the room the game's join waits on) */
+            memset(&ri, 0, sizeof(ri));
+            ri.host = auth_host;
+            ri.room = auth_room;
+        } else {
+            LeaveCriticalSection(&okw_lock);
+            okp_log(1, "wsock: a join password for a room okplay doesn't list - ignored");
+            return;
+        }
     }
     if (!typed) {   /* the player gave up joining that room */
         if (auth_host == ri.host) { auth_state = -1; nheld = 0; }
@@ -3666,12 +3676,32 @@ void okplay_join_password(uint32_t address, const char *typed)
     auth_host = ri.host;
     auth_room = ri.room;
     auth_state = 1;
-    auth_tick = 0;   /* sent at the next call from the game (okw_tick) */
+    auth_tick = 0;
     if (!auth_since) auth_since = okp_now();
+    if (ctx) {
+        join_room(ri.host);   /* (the path to the host opens now: the password can be checked before the game joins) */
+        okw_tick();           /* (and goes at once: the game may not call the network again before the answer) */
+    }
     LeaveCriticalSection(&okw_lock);
+    EnterCriticalSection(&ui_lock);   /* (a "wrong password" for it carries its address back to the game) */
+    if (address && address != INADDR_NONE) ui_pw_addr = address;
+    lstrcpynA(ui_pw_name, ri.name, sizeof(ui_pw_name));
+    LeaveCriticalSection(&ui_lock);
     InterlockedExchange(&ui_needpw, 0);
     InterlockedExchange(&ui_wrongpw, 0);
     okp_log(1, "password: joining a password game (given in the game's own UI; only its salted hash is sent)");
+}
+
+int okplay_join_status(uint32_t address)
+{
+    okw_roominfo ri;
+    int st = 0;
+    EnterCriticalSection(&okw_lock);
+    if (ctx) okw_tick();   /* (the password goes again every 500 ms while the game waits here) */
+    if (room_at(address, &ri) && auth_host == ri.host)
+        st = auth_state == 2 ? 1 : (auth_state == 3 || auth_state == -1) ? -1 : 0;
+    LeaveCriticalSection(&okw_lock);
+    return st;
 }
 
 void okplay_join_anyway(uint32_t address)
@@ -3683,7 +3713,15 @@ void okplay_join_anyway(uint32_t address)
     if (found) okw_build_agree(ri.host);
 }
 
-int okplay_ui_take(char *a, int an, char *b, int bn) { return okw_ui_take(a, an, b, bn); }
+int okplay_ui_take(char *a, int an, char *b, int bn)
+{
+    /* (the game asks often, from its own panels: okplay's timers run from here too - a join password goes again every
+     * 500 ms, LAN rooms stay fresh - even while the game itself makes no network call) */
+    EnterCriticalSection(&okw_lock);
+    if (ctx) okw_tick();
+    LeaveCriticalSection(&okw_lock);
+    return okw_ui_take(a, an, b, bn);
+}
 void okplay_ui_answer(int kind, int answer) { okw_ui_answer(kind, answer); }
 
 void okw_join_pick(uint64_t host, uint32_t room, const char *typed)   /* typed: the room's password (NULL: none) */

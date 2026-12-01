@@ -93,6 +93,10 @@ int okplay_room_info(uint32_t address, okplay_room *out);    /* 1 = one of okpla
 void okplay_join_password(uint32_t address, const char *typed);   /* before (or when asked, while) joining a locked
                                                                    * room; NULL = give up joining it */
 void okplay_join_anyway(uint32_t address);          /* the player wants to join a host with another build */
+int okplay_join_status(uint32_t address);           /* after okplay_join_password: 0 = waiting for the host's answer,
+                                                     * 1 = let in (the game's join goes straight through), -1 = turned
+                                                     * away (ask again). A game whose join gives up quickly (Road Rash:
+                                                     * about 5 s) checks the password this way before it joins */
 
 int okplay_ui_take(char *a, int an, char *b, int bn);   /* the next OKPLAY_UI_* waiting (0: none) and its texts */
 void okplay_ui_answer(int kind, int answer);         /* shown / answered: okplay drops it (questions: 1 yes, 0 no) */

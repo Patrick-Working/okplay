@@ -11,5 +11,6 @@ EXPORTS
     okplay_room_info
     okplay_join_password
     okplay_join_anyway
+    okplay_join_status
     okplay_ui_take
     okplay_ui_answer
