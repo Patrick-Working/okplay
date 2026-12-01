@@ -24,9 +24,15 @@
  *                   step test can't be met on the steps it runs on), so both PCs agree on the AI bikers.
  *
  * The builds are recognised by their exe fingerprint (okp_exe_build); the hook points below are addresses in them,
- * learned by studying the game. Nothing of the game is copied here. Unknown builds: no changes at all. */
+ * learned by studying the game. Nothing of the game is copied here. Unknown builds: no changes at all.
+ *
+ * A source port (rr95) calls the same fixes itself through the game API (okplay_game.h: okplay_rr_*): no addresses,
+ * no patching - it hands over each filed report and asks for the step to guess for and the drawn pose. Its own
+ * source applies the two fixes that live inside the game's code (per-rider history count, AI owner resend), as
+ * okplay_rr_fixes() tells it. The clock exchange and the AI-echo filter ride okplay's transport as for the exes. */
 #include "okp.h"
 #include "rr_fix.h"
+#include "okplay_game.h"   /* (OKPLAY_RR_*: the game API) */
 #include <string.h>
 
 typedef struct {
@@ -48,6 +54,10 @@ static const rrf_build builds[] = {
 
 #define SNAP_STRIDE 0xa8
 #define WRAP (1 << 22)        /* a move this big is a track-section change, not motion */
+
+static const rrf_build src_build = { "source", "source port (game API)", 0, 0, 0, 0, 0, 0 };
+static int src;               /* the source port's mode: the game calls the hooks itself (okplay_rr_*) */
+static char ini_path[260];    /* okplay.ini, for a source port that switches the fixes on later */
 
 static const rrf_build *B;
 static uintptr_t base;        /* where the exe really loaded (the Steam exe may move) */
@@ -110,6 +120,24 @@ static int32_t off_steps(int rider)
 static rrf_observer obs;
 void rrf_observe(const rrf_observer *o) { if (o) obs = *o; }
 
+/* the newest filed report of a rider: how late it arrived (for the clock offset), its height, and that it is new */
+static void note_report(int rider, int32_t step, int32_t height, int32_t now)
+{
+    rrf_rider *r = &riders[rider];
+    if (r->have_tick && step == r->last_tick) return;
+    if (r->have_tick && step < r->last_tick - 100) { r->reports = 0; clk_state[rider] = 0; clk_applied[rider] = 0; }   /* a new race */
+    r->have_tick = 1;
+    r->last_tick = step;
+    r->height = height;
+    r->reports++;
+    int32_t lag = now - step;
+    if (lag >= -100 && lag < 200) {
+        int32_t e = lag * 16 - r->lag16;
+        r->lag16 += e / 16;
+        r->dev16 += (iabs(e) - r->dev16) / 16;
+    }
+}
+
 /* ---- the report history (the game's thread) */
 void __cdecl rrf_hist_pre(int rider)
 {
@@ -133,20 +161,7 @@ void __cdecl rrf_hist_post(int rider)
         const int32_t *sn = (const int32_t *)(s + k * 0x38);
         if ((s[k * 0x38 + 0x30] & 1) && (!best || sn[13] > best[13])) best = sn;
     }
-    rrf_rider *r = &riders[rider];
-    if (best && (!r->have_tick || best[13] != r->last_tick)) {
-        if (r->have_tick && best[13] < r->last_tick - 100) { r->reports = 0; clk_state[rider] = 0; clk_applied[rider] = 0; }   /* a new race */
-        r->have_tick = 1;
-        r->last_tick = best[13];
-        r->height = best[3];
-        r->reports++;
-        int32_t lag = *(volatile int32_t *)A(B->now) - best[13];
-        if (lag >= -100 && lag < 200) {
-            int32_t e = lag * 16 - r->lag16;
-            r->lag16 += e / 16;
-            r->dev16 += (iabs(e) - r->dev16) / 16;
-        }
-    }
+    if (best) note_report(rider, best[13], best[3], *(volatile int32_t *)A(B->now));
     if (obs.hist_post) obs.hist_post(rider);
 }
 
@@ -201,9 +216,8 @@ static void slide(rrf_rider *r, int32_t *out, uint32_t now)
     out[1] = h < 0 ? 0 : h;
 }
 
-void __cdecl rrf_post(int rider, int32_t *out)   /* out: [0] across, [1] height, [2] along */
+static void post(int rider, int32_t *out, uint32_t now, int lim)   /* out: [0] across, [1] height, [2] along */
 {
-    if (rider < 0 || rider > 15 || !out) return;
     rrf_rider *r = &riders[rider];
     /* the game follows the last upward speed for as long as no report comes (in a dropout: bikes hundreds of metres
      * up). The rise stops growing after `lim` steps - for AI bikers after rr_air steps; for the players only after
@@ -215,12 +229,17 @@ void __cdecl rrf_post(int rider, int32_t *out)   /* out: [0] across, [1] height,
         int64_t h = (int64_t)out[1] - (int64_t)gravity * r->pred_dt * r->pred_dt / 2;
         out[1] = h < 0 ? 0 : (int32_t)h;
     }
-    int lim = rider >= 2 ? air_steps : air_players;
     if (lim > 0 && r->have_tick && r->pred_dt > lim && out[1] > r->height) {   /* (going up only: a fall is left alone) */
         int32_t h = r->height + (int32_t)((int64_t)(out[1] - r->height) * lim / r->pred_dt);
         out[1] = h < 0 ? 0 : h;
     }
-    if (slide_k >= 2) slide(r, out, *(volatile uint32_t *)A(B->now));
+    if (slide_k >= 2) slide(r, out, now);
+}
+
+void __cdecl rrf_post(int rider, int32_t *out)   /* out: [0] across, [1] height, [2] along */
+{
+    if (rider < 0 || rider > 15 || !out) return;
+    post(rider, out, *(volatile uint32_t *)A(B->now), rider >= 2 ? air_steps : air_players);   /* (2 players: 0-1 human) */
     if (obs.post) obs.post(rider, out);
 }
 
@@ -317,7 +336,7 @@ static void read_ini(const char *ini)
     hist_on = GetPrivateProfileIntA("okplay", "rr_history", 1, ini);
     echo_on = GetPrivateProfileIntA("okplay", "rr_ai_echo", 1, ini);
     int ow = GetPrivateProfileIntA("okplay", "rr_ai_owners", 1, ini);
-    if (B && ow != owners_on) {
+    if (B && !src && ow != owners_on) {
         if (ow) set_byte(A(B->bcast), 1, 0); else set_byte(A(B->bcast), 0, 1);
     }
     owners_on = ow;
@@ -327,11 +346,13 @@ static void read_ini(const char *ini)
 int rrf_init(const char *ini)   /* DllMain (Road Rash only): 1 = this build is known and the fixes are in */
 {
     char build[17] = "", exe[64] = "";
+    if (ini) { strncpy(ini_path, ini, sizeof(ini_path) - 1); ini_path[sizeof(ini_path) - 1] = 0; }
     okp_exe_build(build, exe, sizeof(exe));
     for (unsigned i = 0; i < sizeof(builds) / sizeof(builds[0]) && !B; i++)
         if (!strcmp(build, builds[i].build)) B = &builds[i];
     if (!B) {
-        okp_log(1, "rr: %s build %s is not one okplay knows - its netcode is left as it is", exe, build[0] ? build : "?");
+        okp_log(1, "rr: %s build %s is not one okplay knows - its netcode is left as it is (a source port switches the "
+                   "fixes on itself: okplay_rr_fixes)", exe, build[0] ? build : "?");
         return 0;
     }
     base = (uintptr_t)GetModuleHandleA(NULL);
@@ -457,4 +478,41 @@ int rrf_game_filter(const uint8_t *d, int len, uint8_t *copy)
 int rrf_clock_applied(int rider)   /* 1 = the guess for this rider already gets the corrected step */
 {
     return B && clock_on && rider >= 0 && rider < 16 && clk_state[rider] == 2;
+}
+
+/* ---- a source port of Road Rash (rr95): the same fixes, called by the game itself (okplay_game.h) */
+int okplay_rr_fixes(void)
+{
+    if (!B) {
+        B = &src_build;
+        src = 1;
+        owners_on = 0;
+        read_ini(ini_path[0] ? ini_path : NULL);
+        okp_log(1, "rr: a source port calls the fixes itself - clock correction %s, slide %s, height guess %s, own history "
+                   "per rider %s, AI echoes %s, AI owner resend %s", clock_on ? "on" : "off", slide_k >= 2 ? "on" : "off",
+                air_steps > 0 ? "limited" : "as the game", hist_on ? "on" : "off", echo_on ? "ignored" : "kept",
+                owners_on ? "on" : "off");
+    }
+    if (!src) return 0;
+    return (hist_on ? OKPLAY_RR_HISTORY : 0) | (owners_on ? OKPLAY_RR_OWNERS : 0);
+}
+
+void okplay_rr_report(int rider, int32_t step, int32_t height, uint32_t now)
+{
+    if (!src || rider < 0 || rider > 15) return;
+    rrf_rider *r = &riders[rider];
+    if (r->have_tick && step < r->last_tick && step >= r->last_tick - 100) return;   /* (a late copy: not the newest) */
+    note_report(rider, step, height, (int32_t)now);
+}
+
+uint32_t okplay_rr_pre(int rider, uint32_t now)
+{
+    return src ? rrf_pre(rider, now) : now;
+}
+
+void okplay_rr_post(int rider, int32_t *pose, uint32_t now, int ai)
+{
+    if (!src || rider < 0 || rider > 15 || !pose) return;
+    post(rider, pose, now, ai ? air_steps : air_players);
+    if (obs.post) obs.post(rider, pose);
 }

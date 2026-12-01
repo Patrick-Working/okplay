@@ -14,3 +14,7 @@ EXPORTS
     okplay_join_status
     okplay_ui_take
     okplay_ui_answer
+    okplay_rr_fixes
+    okplay_rr_report
+    okplay_rr_pre
+    okplay_rr_post

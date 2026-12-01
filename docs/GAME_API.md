@@ -48,6 +48,16 @@ if (ok && okplay_api_version() >= 1 && okplay_winsock(&W)) {
 - **Notices** (`okplay_ui_take`, answer each with `okplay_ui_answer`): wrong password, password needed, game full,
   no answer from the host, a newer okplay, room server unreachable, no network, and two yes/no questions (send a
   crash report, send connection reports).
+- **A game whose join gives up quickly** (Road Rash: about 5 s): after `okplay_join_password`, poll
+  `okplay_join_status(address)` (0 waiting, 1 let in, -1 turned away) and only then let the game join.
+- **Road Rash's netcode fixes** (a source port: rr95). The same fixes okplay applies to the 1996 and Steam/GOG exes
+  (`games/roadrash/rr_fix.c`, okplay.ini `rr_*` keys), called by the game at its own hook points instead of patched
+  in. `okplay_rr_fixes()` switches them on and says which two the game's own source applies (`OKPLAY_RR_HISTORY`:
+  the report-history count per rider; `OKPLAY_RR_OWNERS`: the host's AI-owner resend on the steps it runs on).
+  `okplay_rr_report` after each filed rider report, `okplay_rr_pre` for the step to guess a remote rider for (the
+  clock correction, agreed with the other okplay through its 'R' messages - rr95 and the exes with okplay alike),
+  `okplay_rr_post` on the guess before it is drawn (glide, gravity, upward limit). Clock exchange and the AI-echo
+  filter ride okplay's transport (Oldkid.net Online/LAN), as for the exes.
 
 ## Build and test
 
