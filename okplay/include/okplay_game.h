@@ -107,7 +107,8 @@ void okplay_ui_answer(int kind, int answer);         /* shown / answered: okplay
 #define OKPLAY_RR_HISTORY 1   /* the game keeps its report-history count per rider (its own is one for all riders) */
 #define OKPLAY_RR_OWNERS  2   /* a host resends who runs which AI biker on the steps its resend runs on */
 int okplay_rr_fixes(void);                          /* switches the fixes on; the OKPLAY_RR_* the game's own source applies */
-void okplay_rr_report(int rider, int32_t step, int32_t height, uint32_t now);   /* a rider's report, just filed */
+void okplay_rr_report(int rider, int32_t step, int32_t across, int32_t height, uint32_t now);   /* a rider's
+                                                     * report, just filed */
 uint32_t okplay_rr_pre(int rider, uint32_t now);    /* the step to guess a remote rider for (the clock correction) */
 void okplay_rr_post(int rider, int32_t *pose, uint32_t now, int ai);   /* the guess, before it is drawn (glide, gravity,
                                                      * upward limit: ai = 1 for an AI biker, 0 for a player) */

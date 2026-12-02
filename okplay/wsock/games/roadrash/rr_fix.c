@@ -10,6 +10,10 @@
  *                   arrive; half the difference is the clock offset, used once both sides agree (within a step).
  *   rr_slide=8      when a new report shows the guess was wrong, the bike glides to the right place (the error
  *                   shrinks by 1/K per game step) instead of jumping there. 0 = off, 2..32 = K.
+ *   rr_slide_across=-1  the same sideways only (-1 = rr_slide's K; 0 = sideways corrections snap)
+ *   rr_snap_across=8192  a sideways correction bigger than this (game units) snaps instead of gliding
+ *   rr_lat=0        sideways, the guess goes no further from the last report than this many steps' worth (0 = off;
+ *                   a source port's default is 16: replay simulator and live rr95 races, fewer sideways misses)
  *                   Bench: 45-76 % fewer jumps at LAN, 200 ms, 300 ms ping and with dropouts.
  *   rr_air=6        an AI biker's upward speed is followed for at most this many steps past its last report
  *                   (the "flying" AI bikers); 0 = off.
@@ -64,6 +68,10 @@ static uintptr_t base;        /* where the exe really loaded (the Steam exe may 
 static uintptr_t A(uint32_t a) { return base + (a - 0x400000u); }
 
 static int clock_on = 1, slide_k = 8, air_steps = 6, air_players = 20, gravity = 163, hist_on = 1, echo_on = 1, owners_on = 1;
+static int slide_across = -1;    /* rr_slide_across: the glide's K sideways (-1 = rr_slide's; 0/1 = sideways snaps) */
+static int snap_across = 8192;
+static int lat_steps = 0;        /* rr_lat: sideways, the guess stops moving away from the last report after this many
+                                  * steps (the game's sideways guess grows with the square of the time; 0 = off) */   /* rr_snap_across: a sideways correction bigger than this snaps instead of gliding */
 
 typedef struct {
     int have_tick;
@@ -71,6 +79,7 @@ typedef struct {
     int32_t lag16, dev16;         /* how late reports arrive, in steps x16: mean and mean deviation */
     uint32_t reports;
     int32_t height;               /* the newest report's height */
+    int32_t across;               /* the newest report's sideways position */
     int32_t pred_dt;              /* how far the last guess reached past the newest report */
     /* the slide */
     int s_have;
@@ -121,7 +130,7 @@ static rrf_observer obs;
 void rrf_observe(const rrf_observer *o) { if (o) obs = *o; }
 
 /* the newest filed report of a rider: how late it arrived (for the clock offset), its height, and that it is new */
-static void note_report(int rider, int32_t step, int32_t height, int32_t now)
+static void note_report(int rider, int32_t step, int32_t across, int32_t height, int32_t now)
 {
     rrf_rider *r = &riders[rider];
     if (r->have_tick && step == r->last_tick) return;
@@ -129,6 +138,7 @@ static void note_report(int rider, int32_t step, int32_t height, int32_t now)
     r->have_tick = 1;
     r->last_tick = step;
     r->height = height;
+    r->across = across;
     r->reports++;
     int32_t lag = now - step;
     if (lag >= -100 && lag < 200) {
@@ -161,7 +171,7 @@ void __cdecl rrf_hist_post(int rider)
         const int32_t *sn = (const int32_t *)(s + k * 0x38);
         if ((s[k * 0x38 + 0x30] & 1) && (!best || sn[13] > best[13])) best = sn;
     }
-    if (best) note_report(rider, best[13], best[3], *(volatile int32_t *)A(B->now));
+    if (best) note_report(rider, best[13], best[0], best[3], *(volatile int32_t *)A(B->now));
     if (obs.hist_post) obs.hist_post(rider);
 }
 
@@ -200,11 +210,17 @@ static void slide(rrf_rider *r, int32_t *out, uint32_t now)
                 d[i] = (int32_t)dd;
             }
             for (int i = 0; i < 3; i++) r->off[i] = big ? 0 : r->off[i] + d[i];
+            if (d[0] > snap_across || d[0] < -snap_across) r->off[0] = 0;   /* (a big sideways correction: snapped) */
             r->s_reports = r->reports;
             r->s_clk = r->clk_used;
         }
+        int kx = slide_across < 0 ? slide_k : slide_across;
+        if (kx < 2) r->off[0] = 0;
         for (int k = 0; k < steps; k++)
-            for (int i = 0; i < 3; i++) r->off[i] -= r->off[i] / slide_k + (r->off[i] > 0) - (r->off[i] < 0);
+            for (int i = 0; i < 3; i++) {
+                int K = i ? slide_k : kx < 2 ? 2 : kx;
+                r->off[i] -= r->off[i] / K + (r->off[i] > 0) - (r->off[i] < 0);
+            }
         memcpy(r->Tp, r->T, sizeof(T));
         r->s_steps = steps;
         r->s_now = now;
@@ -232,6 +248,10 @@ static void post(int rider, int32_t *out, uint32_t now, int lim)   /* out: [0] a
     if (lim > 0 && r->have_tick && r->pred_dt > lim && out[1] > r->height) {   /* (going up only: a fall is left alone) */
         int32_t h = r->height + (int32_t)((int64_t)(out[1] - r->height) * lim / r->pred_dt);
         out[1] = h < 0 ? 0 : h;
+    }
+    if (lat_steps > 0 && r->have_tick && r->pred_dt > lat_steps) {   /* (sideways: no further than lat_steps' worth) */
+        int64_t x = r->across + (int64_t)(out[0] - r->across) * lat_steps / r->pred_dt;
+        out[0] = (int32_t)x;
     }
     if (slide_k >= 2) slide(r, out, now);
 }
@@ -333,6 +353,11 @@ static void read_ini(const char *ini)
     air_steps = GetPrivateProfileIntA("okplay", "rr_air", 6, ini);
     air_players = GetPrivateProfileIntA("okplay", "rr_air_players", 20, ini);
     gravity = GetPrivateProfileIntA("okplay", "rr_gravity", 163, ini);
+    slide_across = GetPrivateProfileIntA("okplay", "rr_slide_across", -1, ini);
+    if (slide_across > 32) slide_across = 32;
+    snap_across = GetPrivateProfileIntA("okplay", "rr_snap_across", 8192, ini);
+    lat_steps = GetPrivateProfileIntA("okplay", "rr_lat", src ? 16 : 0, ini);   /* (16: rr95, benched 12-02; the exes
+                                                                                 * keep 0 until benched on them) */
     hist_on = GetPrivateProfileIntA("okplay", "rr_history", 1, ini);
     echo_on = GetPrivateProfileIntA("okplay", "rr_ai_echo", 1, ini);
     int ow = GetPrivateProfileIntA("okplay", "rr_ai_owners", 1, ini);
@@ -489,20 +514,20 @@ int okplay_rr_fixes(void)
         owners_on = 0;
         read_ini(ini_path[0] ? ini_path : NULL);
         okp_log(1, "rr: a source port calls the fixes itself - clock correction %s, slide %s, height guess %s, own history "
-                   "per rider %s, AI echoes %s, AI owner resend %s", clock_on ? "on" : "off", slide_k >= 2 ? "on" : "off",
+                   "per rider %s, AI echoes %s, AI owner resend %s, sideways limit %d", clock_on ? "on" : "off", slide_k >= 2 ? "on" : "off",
                 air_steps > 0 ? "limited" : "as the game", hist_on ? "on" : "off", echo_on ? "ignored" : "kept",
-                owners_on ? "on" : "off");
+                owners_on ? "on" : "off", lat_steps);
     }
     if (!src) return 0;
     return (hist_on ? OKPLAY_RR_HISTORY : 0) | (owners_on ? OKPLAY_RR_OWNERS : 0);
 }
 
-void okplay_rr_report(int rider, int32_t step, int32_t height, uint32_t now)
+void okplay_rr_report(int rider, int32_t step, int32_t across, int32_t height, uint32_t now)
 {
     if (!src || rider < 0 || rider > 15) return;
     rrf_rider *r = &riders[rider];
     if (r->have_tick && step < r->last_tick && step >= r->last_tick - 100) return;   /* (a late copy: not the newest) */
-    note_report(rider, step, height, (int32_t)now);
+    note_report(rider, step, across, height, (int32_t)now);
 }
 
 uint32_t okplay_rr_pre(int rider, uint32_t now)
