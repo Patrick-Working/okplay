@@ -21,6 +21,7 @@ OK=../okplay
 ./build.sh > /dev/null
 ( cd $OK && ./build.sh > /dev/null )
 $OK/wsock/build.sh > /dev/null
+$OK/wsock/build_okplay_dll.sh > /dev/null   # okplay.dll: the same okplay for games using the game API (rr95)
 ver_of() { grep -A6 "$1" $OK/src/version.h | grep -m1 -o 'OKP_VERSION_STR "[^"]*"' | cut -d'"' -f2; }
 VER=$(ver_of "ifdef OKP_BUILTIN")
 WVER=$(ver_of "defined(OKP_WSOCK)")
@@ -66,6 +67,11 @@ strip --strip-debug -o "$REL/netcheck.exe" $OK/bin/netcheck.exe
 # other game it does nothing
 strip --strip-debug -o "$REL/wsock32.dll" $OK/wsock/bin/wsock32.dll
 [ "$(verinfo "$REL/wsock32.dll" ProductVersion)" = "$WVER" ] || { echo "wsock32.dll doesn't report $WVER"; exit 1; }
+# okplay.dll (the game API, docs/GAME_API.md): for games that load okplay themselves - rr95, the Road Rash 95
+# source port. Its own folder, so nobody copies it into other games by mistake (it would do nothing there)
+mkdir -p "$REL/rr95"
+strip --strip-debug -o "$REL/rr95/okplay.dll" $OK/wsock/bin/okplay/okplay.dll
+[ "$(verinfo "$REL/rr95/okplay.dll" ProductVersion)" = "$WVER" ] || { echo "okplay.dll doesn't report $WVER"; exit 1; }
 # optional, in its own folder: only for games whose intro movies are played by a separate
 # program (Steam's Galactic Battlegrounds) - see README "INTRO MOVIES PLAYED BY ANOTHER PROGRAM"
 mkdir -p "$REL/movie helper"
@@ -112,6 +118,7 @@ Source code for $BRAND v$VER (LGPL 2.1+):
       the exact source of this release (tag v$VER), with the build scripts:
       dplayx.dll, dplay.dll - Wine's dplayx (commit $(cat WINE_COMMIT)) with our changes and okplay
       wsock32.dll           - okplay wsock $WVER (okplay/wsock), for games that use Winsock directly
+      rr95\\okplay.dll       - the same okplay wsock $WVER with the game API (okplay/wsock/build_okplay_dll.sh)
       netcheck.exe          - Connection Check (okplay/tools)
       okindeo.dll, movie helper\\version.dll - the intro-movie decoder (okplay/codec)
   $FFSRC
@@ -170,8 +177,19 @@ grep -q "v$VER\b" "$UP/index.html" || { echo "index.html doesn't say v$VER"; exi
 mkdir -p "builds/$VER" "builds/wsock-$WVER"
 cp bin/dropin/dplayx.dll "builds/$VER/dplayx-debug.dll"
 cp $OK/wsock/bin/wsock32.dll "builds/wsock-$WVER/wsock32.dll"
+cp $OK/wsock/bin/okplay/okplay.dll "builds/wsock-$WVER/okplay.dll"
+
+# the GitHub release (tag v<ver>): every file on its own, so a project can fetch just the one it needs
+# (rr95-online: releases/download/v<ver>/okplay.dll), plus the zip and SOURCE.txt
+GH="$DEL/github release (v$VER)"
+rm -rf "$GH"; mkdir -p "$GH"
+cp "$REL"/dplayx.dll "$REL"/dplay.dll "$REL"/wsock32.dll "$REL"/rr95/okplay.dll "$REL"/netcheck.exe "$REL"/okindeo.dll \
+   "$REL"/okplay.ini "$REL"/README.txt "$REL"/SOURCE.txt "$UP/$ZIP" "$GH/"
+( cd "$GH" && sha256sum -- * > SHA256SUMS.txt )
 
 echo "release: $REL"
 ( cd "$REL" && ls -la && md5sum dplayx.dll wsock32.dll okindeo.dll )
 echo "upload:  $UP"
 ( cd "$UP" && ls -la . )
+echo "github:  $GH"
+( cd "$GH" && ls -la . )

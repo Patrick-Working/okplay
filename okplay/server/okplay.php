@@ -2,7 +2,7 @@
 /*
  * Oldkid.net Online Play - rendezvous for the okplay DirectPlay provider.
  * ----------------------------------------------------------------------
- * Script version: 2026-11-25b (change this line with every upload).
+ * Script version: 2026-12-04 (change this line with every upload).
  * Single file, flat-JSON store, no database. Deploy next to the old lobby:
  *     https://oldkid.net/aoe2net/okplay.php   (PHP must be able to write here)
  *
@@ -128,12 +128,12 @@ const KNOWN_APPS = [
 
 // The newest drop-in: older ones show "A newer version is available" (once, never blocking).
 // Change these when you release. The note is shown as plain text under the version (keep it short).
-const LATEST_VERSION = '0.8.8';
-const LATEST_NOTE    = 'Need for Speed III plays entirely in the game\'s own menus: a game list instead of an address, passwords and notices in game popups. Plays with 0.8.3 to 0.8.7.';
+const LATEST_VERSION = '0.8.9';
+const LATEST_NOTE    = 'Online play for rr95, the Road Rash 95 source port (okplay.dll). Nothing changes for other games; plays with 0.8.3 to 0.8.8.';
 
 // The newest okplay wsock (the Winsock edition, okplay/wsock/): the same notice there.
-const LATEST_WSOCK_VERSION = '0.3.15';
-const LATEST_WSOCK_NOTE    = 'Need for Speed III in the game\'s own menus: a game list instead of an address, passwords and notices in game popups.';
+const LATEST_WSOCK_VERSION = '0.3.17';
+const LATEST_WSOCK_NOTE    = 'Online play for rr95, the Road Rash 95 source port, which races Road Rash Steam/GOG and CD. Nothing changes for Road Rash or Need for Speed III.';
 
 function latest_line() {
     return 'latest ' . LATEST_VERSION . ' ' . (LATEST_NOTE === '' ? '-' : rawurlencode(LATEST_NOTE)) . "\n"

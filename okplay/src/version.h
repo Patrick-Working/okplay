@@ -3,8 +3,8 @@
 /* the drop-in edition: okplay built into Wine's dplayx.dll (winedplay/), no install */
 #define OKP_VERSION_MAJOR 0
 #define OKP_VERSION_MINOR 8
-#define OKP_VERSION_PATCH 8
-#define OKP_VERSION_STR "0.8.8"
+#define OKP_VERSION_PATCH 9
+#define OKP_VERSION_STR "0.8.9"
 #define OKP_EDITION "drop-in"
 #elif defined(OKP_WSOCK)
 /* okplay wsock (okplay/wsock/): a wsock32.dll for games that use Winsock directly */

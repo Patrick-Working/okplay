@@ -1,20 +1,26 @@
 # okplay - Oldkid.net Online Play
 
-**Latest release: v0.8.8** (2026-11-25) - one download for every game: [oldkid.net](https://oldkid.net/aoe2net/)
+**Latest release: v0.8.9** (2026-12-04) - one download for every game: [oldkid.net](https://oldkid.net/aoe2net/),
+and each file on its own on the [GitHub release](https://github.com/Patrick-Working/okplay/releases/latest)
 
 | inside | version | for |
 |---|---|---|
-| **DirectPlay drop-in** (`dplayx.dll`, `dplay.dll`) | 0.8.8 | DirectPlay games (AoE2, Midtown Madness 2, Necrodome, ...) |
-| **Winsock shim** (`wsock32.dll`) | 0.3.15 | games that use Winsock directly: Road Rash, Need for Speed III. Inert in every other game |
+| **DirectPlay drop-in** (`dplayx.dll`, `dplay.dll`) | 0.8.9 | DirectPlay games (AoE2, Midtown Madness 2, Necrodome, ...) |
+| **Winsock shim** (`wsock32.dll`) | 0.3.17 | games that use Winsock directly: Road Rash, Need for Speed III. Inert in every other game |
+| **Game API** (`okplay.dll`, in the `rr95` folder) | 0.3.17 | games that load okplay themselves: [rr95](https://github.com/Patrick-Working/rr95-online), the Road Rash 95 source port |
 
 **In work on main (not in a download yet):** Carmageddon through [dethrace](https://github.com/dethrace-labs/dethrace),
 unmodified - okplay wsock 0.3.16 as `dbghelp.dll` beside `dethrace.exe` (32- and 64-bit): room list, host and join,
-passwords, races over Oldkid.net LAN Play so far ([notes](docs/GAME_CARMAGEDDON.md)). And the **game API**:
-`okplay.dll` (wsock 0.3.17) for games that load okplay themselves and draw its menus in their own style - first user
-[rr95](https://github.com/Patrick-Working/rr95-online), the Road Rash 95 source port, with okplay's Road Rash netcode
-fixes; a game builds once and okplay updates on its own ([docs/GAME_API.md](docs/GAME_API.md)).
+passwords, races over Oldkid.net LAN Play so far ([notes](docs/GAME_CARMAGEDDON.md)).
 
-**What's new in v0.8.8:** [release notes](docs/RELEASE_0.8.8.md) - Need for Speed III plays entirely in the game's own
+**The game API** (new in v0.8.9): `okplay.dll` for games that load okplay themselves and draw its menus in their own
+style - first user [rr95](https://github.com/Patrick-Working/rr95-online), the Road Rash 95 source port, with okplay's
+Road Rash netcode fixes; a game builds once and okplay updates on its own ([docs/GAME_API.md](docs/GAME_API.md)).
+
+**What's new in v0.8.9:** [release notes](docs/RELEASE_0.8.9.md) - online play for rr95, the Road Rash 95 source
+port, through `okplay.dll` and the game API; nothing changes for the other games.
+
+**In v0.8.8:** [release notes](docs/RELEASE_0.8.8.md) - Need for Speed III plays entirely in the game's own
 menus (game list, passwords, notices), from the Modern Patch to the original 1998 release; public
 [usage statistics](https://oldkid.net/aoe2net/stats.php).
 
@@ -196,7 +202,7 @@ passwords and boxes as the drop-in), and the game's own LAN game list becomes th
 - **Carmageddon through dethrace** (in work, not in a download yet): unmodified dethrace, okplay loaded as
   `dbghelp.dll` (dethrace's Winsock is a Windows "known DLL"); the game's own list shows the rooms, passwords in
   okplay's boxes; tested on LAN Play with the official 64-bit release (`docs/GAME_CARMAGEDDON.md`).
-- **rr95** (Road Rash 95 rebuilt from source; in work, needs the next download's `okplay.dll`): loads okplay through
+- **rr95** (Road Rash 95 rebuilt from source; since v0.8.9, `okplay.dll` in the download's `rr95` folder): loads okplay through
   the game API - Oldkid.net Online and LAN in its own Mano-a-Mano menu, passwords and notices drawn by the game,
   the Road Rash netcode fixes called from its source, races the Steam/GOG and CD exes
   ([rr95-online](https://github.com/Patrick-Working/rr95-online), `docs/GAME_API.md`).

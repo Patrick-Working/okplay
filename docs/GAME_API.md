@@ -93,8 +93,11 @@ if (ok && okplay_api_version() >= 1 && okplay_winsock(&W)) {
 
 ## Getting okplay.dll
 
-- **Players**: from [oldkid.net](https://oldkid.net/aoe2net/) once a release includes it (the first will be the
-  one after v0.8.8); put `okplay.dll` and `okplay.ini` beside the game's exe.
+- **Players**: from [oldkid.net](https://oldkid.net/aoe2net/) (since v0.8.9: the download's `rr95` folder), or the
+  file alone from the [GitHub release](https://github.com/Patrick-Working/okplay/releases/latest) -
+  `https://github.com/Patrick-Working/okplay/releases/latest/download/okplay.dll` is always the newest, and
+  `.../releases/download/v0.8.9/okplay.dll` a fixed one. Put `okplay.dll` (and `okplay.ini`, optional) beside the
+  game's exe.
 - **Building it**: on Windows with MSYS2's 32-bit compiler (`pacman -S mingw-w64-i686-gcc`), from this repository:
 
   ```

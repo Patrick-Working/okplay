@@ -34,6 +34,17 @@ Then start the game as usual -> Multiplayer. The connection list shows only:
 The first time you host, Windows may ask to let the game through the firewall:
 click Allow (LAN games need it; online games work either way).
 
+WHAT'S NEW IN 0.8.9
+-------------------
+- rr95, the Road Rash 95 source port (github.com/Patrick-Working/rr95-online):
+  online play through okplay.dll (wsock32.dll's twin, {{WSOCKVER}}) in the "rr95"
+  folder - see RR95. rr95 races the Steam/GOG and CD editions of Road Rash.
+- For people making games or ports: okplay.dll has a "game API" - a game
+  loads okplay itself and shows okplay's lists, passwords and notices in its
+  own menus (docs/GAME_API.md in the source).
+- Nothing changed for AoE2, Road Rash (Steam/GOG/CD) or Need for Speed III,
+  and nothing on the wire: players with 0.8.3 to 0.8.8 still play with 0.8.9.
+
 WHAT'S NEW IN 0.8.8
 -------------------
 - Need for Speed III: everything happens in the game's own menus
@@ -186,6 +197,17 @@ available TCP/IP games" list a locked game says "(pw)" after the host's name
 and asks for the password when you pick it; a wrong one keeps you in the list.
 Not carried yet: the game's IPX mode. If the game turns black after you switch
 away from it, that's the game itself: restart it. Logs: logs\ next to the game.
+
+RR95
+----
+rr95 (Road Rash 95 rebuilt from source, github.com/Patrick-Working/rr95-online)
+loads okplay itself: copy rr95\okplay.dll (and okplay.ini, optional) next to
+rr95.exe - not the other files. In the game: Restroom > Options > Online Play >
+Enhanced. Mano-a-Mano > Host or Join then lists Oldkid.net Online and Oldkid.net
+LAN; names, passwords and notices are typed and shown in the game itself
+(keyboard or controller), and okplay's Road Rash netcode fixes are on. rr95
+races players of the Steam/GOG and CD editions who use wsock32.dll. Logs: logs\
+next to rr95.exe.
 
 NEED FOR SPEED III
 ------------------

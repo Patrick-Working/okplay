@@ -41,7 +41,7 @@
   <section class="card download">
     <div>
       <h2 style="margin-bottom:4px">Download</h2>
-      <div class="meta">Version {{VERSION}} &middot; {{ZIPSIZE}} &middot; {{DATE}} &middot; Windows 98 to 11 &middot; new in 0.8.8: Need for Speed III plays entirely in the game's own menus</div>
+      <div class="meta">Version {{VERSION}} &middot; {{ZIPSIZE}} &middot; {{DATE}} &middot; Windows 98 to 11 &middot; new in 0.8.9: online play for rr95, the Road Rash 95 source port</div>
     </div>
     <a class="btn" href="{{ZIP}}" download>Download {{ZIP}}</a>
   </section>
@@ -72,6 +72,9 @@
     <p><b>Need for Speed III: Hot Pursuit</b>: the same files next to <span class="k">nfs3.exe</span>, then Game Setup &rarr;
        Connect Players &rarr; <b>Oldkid.net Online</b> or <b>Oldkid.net LAN</b> (new entries in the game's own menu) &rarr; Host Game or Join Game.
        Join shows the open games in the game's own popup: pick one, no address to type.</p>
+    <p><b>rr95</b> (the Road Rash 95 source port): copy only <span class="k">rr95\okplay.dll</span> (and <span class="k">okplay.ini</span>,
+       optional) next to <span class="k">rr95.exe</span>, then Restroom &rarr; Options &rarr; Online Play &rarr; <b>Enhanced</b>.
+       Mano-&agrave;-Mano &rarr; Host or Join lists <b>Oldkid.net Online</b> and <b>Oldkid.net LAN</b>.</p>
     <p>No installer, no administrator rights, no registry changes. To remove it, delete the files you copied.
        Works on Windows 98 through Windows 11 (Windows 95 should work too).</p>
   </section>
@@ -128,6 +131,12 @@
           notices), with the Modern Patch, the portable 1.6.2 and the original 1998 release. Since 0.8.6: the Modern Patch and the original 1998 release race each other,
           with a list of games, passwords, Peer-to-Peer for 2 players and Client-Server for up to 8. A full game says &ldquo;full&rdquo; in the list.</li>
     </ul>
+    <p>Games that load {{BRAND}} themselves, through <span class="k">okplay.dll</span> (new in 0.8.9):</p>
+    <ul>
+      <li><a href="https://github.com/Patrick-Working/rr95-online"><b>rr95</b></a> &mdash; Road Rash 95 rebuilt from source:
+          Oldkid.net Online and LAN in its own Mano-&agrave;-Mano menu, names, passwords and notices in the game (keyboard or
+          controller), the Road Rash netcode fixes built in, and it races the Steam/GOG and CD editions.</li>
+    </ul>
   </section>
   <section class="card">
     <h2>Why?</h2>
@@ -159,6 +168,8 @@
         <tr><td><span class="k">wsock32.dll</span></td><td>Online play for games that don't use DirectPlay, such as Road Rash Online (Steam/GoG/CD-Rom) and Need for Speed III: their own
           LAN game list becomes the list of games on this site, with the same passwords. It only switches on for the games it
           knows; in any other game it does nothing and Windows handles the network as usual.</td></tr>
+        <tr><td><span class="k">rr95\okplay.dll</span></td><td>The same online play for games that load it themselves (the
+          game API) &mdash; for now rr95. Copy it next to <span class="k">rr95.exe</span> only; other games never load it.</td></tr>
         <tr><td><span class="k">okplay.ini</span></td><td>Settings (see below). Optional: without it, sensible defaults are used.</td></tr>
         <tr><td><span class="k">README.txt</span></td><td>Installation and troubleshooting, for offline reading.</td></tr>
         <tr><td><span class="k">SOURCE.txt</span></td><td>Where to get the source code (LGPL).</td></tr>
