@@ -202,9 +202,9 @@ RR95
 ----
 rr95 (Road Rash 95 rebuilt from source, github.com/Patrick-Working/rr95-online)
 loads okplay itself: copy rr95\okplay.dll (and okplay.ini, optional) next to
-rr95.exe - not the other files. In the game: Restroom > Options > Online Play >
-Enhanced. Mano-a-Mano > Host or Join then lists Oldkid.net Online and Oldkid.net
-LAN; names, passwords and notices are typed and shown in the game itself
+rr95.exe - not the other files. That's all: Mano-a-Mano > Host or Join then lists
+Oldkid.net Online and Oldkid.net LAN (Restroom > Options > Online Play > Original
+switches it off); names, passwords and notices are typed and shown in the game itself
 (keyboard or controller), and okplay's Road Rash netcode fixes are on. rr95
 races players of the Steam/GOG and CD editions who use wsock32.dll. Logs: logs\
 next to rr95.exe.

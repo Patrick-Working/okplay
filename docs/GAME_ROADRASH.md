@@ -178,7 +178,8 @@ the game's exes taught us (addresses and what the values there mean). No game co
 ## rr95, the source port (wsock 0.3.17, the game API)
 
 [rr95](https://github.com/Patrick-Working/rr95-online) (Road Rash 95 rebuilt from source, AGPL) loads `okplay.dll`
-itself through the game API (`docs/GAME_API.md`) when its **Options > Online Play** is **Enhanced**. Its
+itself through the game API (`docs/GAME_API.md`) when `okplay.dll` is beside `rr95.exe` (its **Options > Online Play** is
+**Enhanced** by default; **Original** switches okplay off). Its
 Mano-a-Mano connection menu gets "Oldkid.net Online" and "Oldkid.net LAN"; lists, passwords and notices are drawn
 by rr95, no Windows boxes. The netcode fixes below are the same code: rr95 calls them at its own hook points
 (`okplay_rr_*`) instead of okplay patching addresses. rr95 races the Steam/GOG and CD exes (same protocol; the
