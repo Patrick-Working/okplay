@@ -175,6 +175,20 @@ Clean room: Winsock is a public standard; Microsoft's wsock32/ws2_32 are never d
 the game was observed only through its socket calls; the netcode fixes below (0.2.0) also use what studying
 the game's exes taught us (addresses and what the values there mean). No game code or bytes are copied.
 
+## rr95, the source port (wsock 0.3.17, the game API)
+
+[rr95](https://github.com/Patrick-Working/rr95-online) (Road Rash 95 rebuilt from source, AGPL) loads `okplay.dll`
+itself through the game API (`docs/GAME_API.md`) when its **Options > Online Play** is **Enhanced**. Its
+Mano-a-Mano connection menu gets "Oldkid.net Online" and "Oldkid.net LAN"; lists, passwords and notices are drawn
+by rr95, no Windows boxes. The netcode fixes below are the same code: rr95 calls them at its own hook points
+(`okplay_rr_*`) instead of okplay patching addresses. rr95 races the Steam/GOG and CD exes (same protocol; the
+build check says "builds that race each other").
+
+Checked 2026-12-04: Steam `RoadRash95.exe` with this `wsock32.dll` joined an rr95 host on LAN Play and raced, the
+clock offset agreed from both ends; a replay of recorded races through the old and new `rr_fix.c` gives the same
+result for the exes (the new sideways settings only change rr95's defaults); rr95 on two machines over Online Play
+with a password (wrong one refused, right one let in).
+
 ## Netcode fixes (0.2.0, `okplay/wsock/games/roadrash/rr_fix.c`)
 
 Road Rash draws another player's bike by guessing forward from that player's last report (sent every 2
@@ -194,6 +208,9 @@ changes, for the builds it knows (identified by exe fingerprint: the 1996 CD `RO
 | `rr_history` | 1 | Each rider keeps its own count in the game's report history (the game shares one counter between all riders; matters with 3+ players). |
 | `rr_ai_echo` | 1 | Reports for AI bikers this PC runs, sent back to it by the host, are ignored. |
 | `rr_ai_owners` | 1 | The host resends who runs which AI biker during a race (the game's own resend never happens), so both PCs agree on the AI bikers. |
+| `rr_lat` | 0 (rr95: 16) | Sideways, the guess stops moving away from the last report after this many steps (the game's sideways guess grows with the square of the time). Measured on rr95 (replay simulator and live races, 2026-12-02); the exes keep 0 until it is benched on them. 0 = off. |
+| `rr_slide_across` | -1 | The glide's strength sideways only (-1 = `rr_slide`'s; 0 = sideways corrections jump). |
+| `rr_snap_across` | 8192 | A sideways correction bigger than this (game units) jumps instead of gliding. |
 
 `exit_watch` (default 10): a game whose window closed but which is still running after that many seconds
 is ended (the game kept racing without a window when closed mid-race).

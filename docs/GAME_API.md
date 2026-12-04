@@ -1,6 +1,6 @@
 # okplay game API (okplay.dll)
 
-Version: notes 1, 2026-12-01 - game API v1 (`okplay/include/okplay_game.h`), okplay wsock 0.3.16.
+Version: notes 2, 2026-12-04 - game API v1 (`okplay/include/okplay_game.h`), okplay wsock 0.3.17.
 
 For a game that loads okplay itself instead of getting okplay's `wsock32.dll` dropped beside it - a source port such
 as rr95 (Road Rash 95), or any game whose network DLL Windows won't let a drop-in replace (`ws2_32.dll` is a Windows
@@ -20,6 +20,22 @@ checks, update notices and stats all stay in okplay and change for every game at
 
 With `okplay_set_ui_ingame(1)` okplay never opens a window: nothing pops out of a full-screen game, and a port can
 draw everything in its own style.
+
+## The promise: a game builds once, okplay updates on its own
+
+A game loads `okplay.dll` at run time (`LoadLibrary` + `GetProcAddress`); it never links okplay. So a new
+`okplay.dll` - a new room server, transport fixes, better netcode fixes, new notices - reaches the players by
+replacing the DLL beside the game, with no new build of the game. For that:
+
+- **v1 never changes.** No v1 function is removed, renamed or given other arguments or meaning, and
+  `okplay_api_version()` stays >= 1. Structures passed in carry their size first (`okplay_winsock_table.size`), so
+  they can grow at the end.
+- **Something new is v2, beside v1.** A game that wants it checks `okplay_api_version() >= 2` (or that
+  `GetProcAddress` finds the new function) and otherwise keeps using v1. Only a game that wants a new feature
+  needs a new build; older builds keep working with every newer okplay.
+- **The game falls back.** No `okplay.dll`, or one without the functions it needs: the game's original
+  networking, never an error the player has to deal with.
+- Settings stay in `okplay.ini` beside `okplay.dll`; okplay decides (server, timeouts, the `rr_*` fixes).
 
 ## A typical game
 
@@ -70,3 +86,22 @@ if (ok && okplay_api_version() >= 1 && okplay_winsock(&W)) {
   window opened.
 - The Road Rash profile knows `rr95.exe`; any rr95 build counts as racing the 1996 CD and Steam/GOG builds (same
   protocol).
+- Tested 2026-12-04 (before merging into main): the release gate's Winsock steps (60 of 60 network scenarios); the
+  API test game, wrong-then-right password, 3 of 3; rr95 on two machines over Online Play (name, lock marker,
+  wrong password refused, right one let in); Steam Road Rash with this build's `wsock32.dll` racing an rr95 host
+  (build check passed, clock offset agreed both ways).
+
+## Getting okplay.dll
+
+- **Players**: from [oldkid.net](https://oldkid.net/aoe2net/) once a release includes it (the first will be the
+  one after v0.8.8); put `okplay.dll` and `okplay.ini` beside the game's exe.
+- **Building it**: on Windows with MSYS2's 32-bit compiler (`pacman -S mingw-w64-i686-gcc`), from this repository:
+
+  ```
+  bash env.sh                              # shows what it found
+  bash okplay/wsock/build_okplay_dll.sh    # okplay/wsock/bin/okplay/okplay.dll (+ the API test game)
+  ```
+
+  Copy `okplay/wsock/bin/okplay/okplay.dll` and `winedplay/package/okplay.ini` (replace `{{BRAND}}` and
+  `{{VERSION}}`, or start from an empty `okplay.ini` - every setting has a default) beside the game.
+  `okplay.dll` is 32-bit, for 32-bit games.

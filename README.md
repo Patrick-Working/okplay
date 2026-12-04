@@ -9,7 +9,10 @@
 
 **In work on main (not in a download yet):** Carmageddon through [dethrace](https://github.com/dethrace-labs/dethrace),
 unmodified - okplay wsock 0.3.16 as `dbghelp.dll` beside `dethrace.exe` (32- and 64-bit): room list, host and join,
-passwords, races over Oldkid.net LAN Play so far ([notes](docs/GAME_CARMAGEDDON.md)).
+passwords, races over Oldkid.net LAN Play so far ([notes](docs/GAME_CARMAGEDDON.md)). And the **game API**:
+`okplay.dll` (wsock 0.3.17) for games that load okplay themselves and draw its menus in their own style - first user
+[rr95](https://github.com/Patrick-Working/rr95-online), the Road Rash 95 source port, with okplay's Road Rash netcode
+fixes; a game builds once and okplay updates on its own ([docs/GAME_API.md](docs/GAME_API.md)).
 
 **What's new in v0.8.8:** [release notes](docs/RELEASE_0.8.8.md) - Need for Speed III plays entirely in the game's own
 menus (game list, passwords, notices), from the Modern Patch to the original 1998 release; public
@@ -137,6 +140,8 @@ On Windows with [MSYS2](https://www.msys2.org/) and its 32-bit compiler
 bash env.sh                 # shows what it found (compiler, Python, ...)
 bash okplay/build.sh        # the transport, Connection Check, test tools
 bash winedplay/build.sh     # the drop-in: winedplay/bin/dropin/dplayx.dll and dplay.dll
+bash okplay/wsock/build.sh  # the Winsock shim: okplay/wsock/bin/wsock32.dll
+bash okplay/wsock/build_okplay_dll.sh   # okplay.dll for games using the game API (rr95): okplay/wsock/bin/okplay/
 bash winedplay/package.sh   # a release folder (needs the builds above)
 ```
 
@@ -190,6 +195,10 @@ passwords and boxes as the drop-in), and the game's own LAN game list becomes th
 - **Carmageddon through dethrace** (in work, not in a download yet): unmodified dethrace, okplay loaded as
   `dbghelp.dll` (dethrace's Winsock is a Windows "known DLL"); the game's own list shows the rooms, passwords in
   okplay's boxes; tested on LAN Play with the official 64-bit release (`docs/GAME_CARMAGEDDON.md`).
+- **rr95** (Road Rash 95 rebuilt from source; in work, needs the next download's `okplay.dll`): loads okplay through
+  the game API - Oldkid.net Online and LAN in its own Mano-a-Mano menu, passwords and notices drawn by the game,
+  the Road Rash netcode fixes called from its source, races the Steam/GOG and CD exes
+  ([rr95-online](https://github.com/Patrick-Working/rr95-online), `docs/GAME_API.md`).
 
 Next: races with 3+ players, IPX games (Road Rash's IPX mode and others) over okplay.
 

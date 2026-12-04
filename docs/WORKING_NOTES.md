@@ -69,6 +69,11 @@ Gotchas learned the hard way:
 
 ## Next release (noted 2026-11-09)
 
+- The game API: `okplay.dll` for games that load okplay themselves (2026-12-04, on main, wsock 0.3.17). First
+  user: rr95, the Road Rash 95 source port (github.com/Patrick-Working/rr95-online). Built by
+  `okplay/wsock/build_okplay_dll.sh`; contract and tests in `docs/GAME_API.md`. Before it ships: `okplay.dll` in
+  the package and the page, a line in the release notes.
+
 - Carmageddon through dethrace (2026-11-26, on main, wsock 0.3.16): okplay as `dbghelp.dll` for unmodified
   dethrace (`okplay/wsock/build_proxy.sh`, `build_proxy.sh 64`), profile `carma`. Before it ships: Online Play and
   two PCs, the package (dbghelp.dll + okplay.ini for dethrace's folder, page text), the release gate building
