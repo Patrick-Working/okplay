@@ -35,10 +35,11 @@ played online again - on Windows 95 through Windows 11, and in the browser.
   DirectPlay, brought to Windows and tested call by call against Microsoft's own until they answer
   the same. A game uses it by having the two DLLs in its folder; nothing in the game is changed.
 - **Online Play and LAN Play** (`okplay/`): the transport underneath - finds players through the
-  oldkid.net room server, connects them directly (with a relay when it must), and carries DirectPlay's
+  oldkid.net room server, connects them directly (UDP hole punching; no port forwarding, no VPN), and carries DirectPlay's
   messages over UDP with an optional reliable lane. Also the room server itself and Connection Check.
 - **The browser layer** (`okweb/`): the same DirectPlay compiled to WebAssembly with a browser
-  transport, for games ported to the web. A game's browser build calls DirectPlay exactly as it
+  transport (with a relay through the room server for browsers that can't connect directly), for games
+  ported to the web. A game's browser build calls DirectPlay exactly as it
   always did; `okweb/README.md` is the guide for wiring a port to it.
 
 Released builds: <https://oldkid.net>.
